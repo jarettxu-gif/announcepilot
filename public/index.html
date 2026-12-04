@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AnnouncePilot</title>
+<meta name="description" content="Turn messy notes into clear Discord announcements.">
+<style>
+  :root {
+    --blurple: #5865F2;
+    --blurple-dark: #4752C4;
+    --bg: #F2F3F5;
+    --card: #FFFFFF;
+    --text: #1E1F22;
+    --muted: #5C5E66;
+    --border: #E3E5E8;
+    --sidebar: #1E1F22;
+    --sidebar-text: #B5BAC1;
+    --discord-bg: #313338;
+    --discord-text: #DBDEE1;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg); color: var(--text);
+    display: flex; min-height: 100vh; font-size: 15px; line-height: 1.45;
+  }
+  button, input, select, textarea { font: inherit; }
+
+  /* Sidebar */
+  .sidebar {
+    width: 240px; flex-shrink: 0; background: var(--sidebar); color: var(--sidebar-text);
+    display: flex; flex-direction: column; padding: 22px 14px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; color: #fff; font-weight: 700; font-size: 17px; padding: 0 8px 22px; }
+  .brand-mark { width: 30px; height: 30px; border-radius: 9px; background: var(--blurple); display: grid; place-items: center; font-size: 15px; }
+  .nav-label { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 0 8px 8px; color: #80848E; }
+  .nav { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+  .nav a, .nav span.item {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 9px 10px; border-radius: 8px; color: var(--sidebar-text); text-decoration: none;
+  }
+  .nav a.active { background: #404249; color: #fff; }
+  .nav span.item[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
+  .soon { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; background: #2B2D31; color: #949BA4; border-radius: 999px; padding: 2px 7px; }
+  .sidebar-footer { margin-top: auto; font-size: 12px; color: #80848E; padding: 16px 8px 0; }
+
+  /* Main */
+  main { flex: 1; min-width: 0; padding: 32px 36px 48px; }
+  .top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+  .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .1em; color: var(--blurple); }
+  .pill { font-size: 12px; font-weight: 600; background: #E0E3FF; color: var(--blurple-dark); border-radius: 999px; padding: 3px 10px; }
+  h1 { font-size: 32px; line-height: 1.15; margin: 6px 0 6px; letter-spacing: -.01em; }
+  .sub { color: var(--muted); margin: 0 0 26px; font-size: 16px; }
+
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 22px; align-items: start; }
+  .card { background: var(--card); border-radius: var(--radius); border: 1px solid var(--border); padding: 22px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+  .card h2 { font-size: 17px; margin: 0 0 16px; }
+
+  label.field { display: block; font-weight: 600; font-size: 13px; margin-bottom: 6px; }
+  .opt { font-weight: 400; color: var(--muted); }
+  textarea, input[type=text], input[type=password], select {
+    width: 100%; border: 1px solid #D4D7DC; border-radius: 10px; padding: 10px 12px; background: #fff; color: var(--text);
+  }
+  textarea:focus, input:focus, select:focus { outline: 2px solid var(--blurple); outline-offset: 0; border-color: var(--blurple); }
+  #notes { min-height: 220px; resize: vertical; }
+  .count { text-align: right; font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .count.over { color: #DA373C; font-weight: 600; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+  .stack { margin-top: 14px; }
+
+  .btn {
+    border: 0; border-radius: 10px; padding: 10px 16px; font-weight: 600; cursor: pointer;
+    background: var(--blurple); color: #fff; transition: background .15s;
+  }
+  .btn:hover:not(:disabled) { background: var(--blurple-dark); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn.secondary { background: #E3E5E8; color: var(--text); }
+  .btn.secondary:hover:not(:disabled) { background: #D4D7DC; }
+  .btn.full { width: 100%; margin-top: 18px; padding: 12px 16px; }
+  .error { color: #DA373C; font-size: 13px; margin-top: 10px; min-height: 1em; }
+
+  /* Discord preview */
+  .discord { background: var(--discord-bg); color: var(--discord-text); border-radius: 10px; padding: 16px; display: flex; gap: 14px; min-height: 160px; }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--blurple); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 14px; flex-shrink: 0; }
+  .msg { min-width: 0; flex: 1; }
+  .msg-head { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; flex-wrap: wrap; }
+  .bot-name { color: #fff; font-weight: 600; }
+  .app-badge { background: var(--blurple); color: #fff; font-size: 10px; font-weight: 700; border-radius: 4px; padding: 1px 5px; letter-spacing: .02em; }
+  .stamp { color: #949BA4; font-size: 12px; }
+  .md { overflow-wrap: anywhere; font-size: 15px; line-height: 1.375; }
+  .md .placeholder { color: #949BA4; font-style: italic; }
+  .md h1, .md h2, .md h3 { color: #F2F3F5; margin: 8px 0 4px; line-height: 1.25; }
+  .md h1 { font-size: 24px; } .md h2 { font-size: 20px; } .md h3 { font-size: 16px; }
+  .md p { margin: 0; min-height: 1.375em; }
+  .md small { display: block; font-size: 12px; color: #949BA4; }
+  .md ul, .md ol { margin: 2px 0; padding-left: 22px; }
+  .md blockquote { margin: 2px 0; padding-left: 12px; border-left: 4px solid #4E5058; }
+  .md code { background: #2B2D31; border-radius: 4px; padding: 1px 4px; font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+  .md pre { background: #2B2D31; border: 1px solid #1E1F22; border-radius: 6px; padding: 8px 10px; margin: 4px 0; overflow-x: auto; white-space: pre-wrap; }
+  .md pre code { background: none; padding: 0; }
+  .md a { color: #00A8FC; text-decoration: none; } .md a:hover { text-decoration: underline; }
+  .md .spoiler { background: #1E1F22; color: transparent; border-radius: 3px; cursor: pointer; }
+  .md .spoiler.open { background: #404249; color: inherit; }
+  .md .mention { background: rgba(88,101,242,.3); color: #C9CDFB; border-radius: 3px; padding: 0 2px; }
+  #editor { width: 100%; min-height: 220px; background: #383A40; color: var(--discord-text); border: 1px solid #1E1F22; font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+
+  .flags { margin-top: 14px; background: #FFF8DB; border: 1px solid #F0D774; border-radius: 10px; padding: 12px 14px; color: #5C4A00; }
+  .flags strong { display: block; margin-bottom: 4px; }
+  .flags ul { margin: 0; padding-left: 20px; }
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+  .status { font-size: 13px; color: var(--muted); }
+  .status.ok { color: #23A55A; font-weight: 600; } .status.bad { color: #DA373C; font-weight: 600; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .pcount { font-size: 13px; color: var(--muted); }
+  .pcount.over { color: #DA373C; font-weight: 600; }
+
+  /* Dialog */
+  dialog { border: 0; border-radius: var(--radius); padding: 24px; width: min(440px, calc(100vw - 32px)); box-shadow: 0 20px 50px rgba(0,0,0,.25); }
+  dialog::backdrop { background: rgba(0,0,0,.45); }
+  dialog h2 { margin: 0 0 16px; font-size: 20px; }
+  .check { display: flex; gap: 8px; align-items: flex-start; margin-top: 14px; font-size: 14px; }
+  .check input { margin-top: 3px; }
+  .note { font-size: 13px; color: var(--muted); margin: 14px 0 0; }
+  .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+
+  [hidden] { display: none !important; }
+
+  @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+  @media (max-width: 720px) {
+    body { flex-direction: column; }
+    .sidebar { width: 100%; padding: 14px 16px; }
+    .brand { padding: 0 0 12px; }
+    .nav { flex-direction: row; flex-wrap: wrap; }
+    .nav a, .nav span.item { padding: 6px 10px; }
+    .nav-label { padding: 0 0 6px; }
+    .sidebar-footer { padding: 10px 0 0; }
+    main { padding: 22px 16px 40px; }
+    h1 { font-size: 26px; }
+    .card { padding: 16px; }
+    .row { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<aside class="sidebar">
+  <div class="brand"><span class="brand-mark" aria-hidden="true">✦</span>AnnouncePilot</div>
+  <div class="nav-label">Workspace</div>
+  <ul class="nav">
+    <li><a href="#" class="active" aria-current="page">Create post</a></li>
+    <li><span class="item" aria-disabled="true">My drafts <span class="soon">Soon</span></span></li>
+    <li><span class="item" aria-disabled="true">Saved styles <span class="soon">Soon</span></span></li>
+    <li><span class="item" aria-disabled="true">Settings <span class="soon">Soon</span></span></li>
+  </ul>
+  <div class="sidebar-footer">Not affiliated with Discord</div>
+</aside>
+
+<main>
+  <div class="top"><span class="eyebrow">AI ANNOUNCEMENT STUDIO</span><span class="pill">Draft mode</span></div>
+  <h1>Make every update clear.</h1>
+  <p class="sub">Turn rough notes into community-ready announcements in seconds.</p>
+
+  <div class="grid">
+    <section class="card" aria-labelledby="notes-title">
+      <h2 id="notes-title">Your notes</h2>
+      <label class="field" for="notes">Paste messy notes</label>
+      <textarea id="notes" maxlength="4000" placeholder="e.g. game night fri 8pm EST, bring friends, new map, prizes tbd…"></textarea>
+      <div class="count" id="notes-count">0 / 4,000</div>
+      <div class="row">
+        <div>
+          <label class="field" for="post-type">Post type</label>
+          <select id="post-type"><option>Announcement</option><option>Event</option><option>Changelog</option></select>
+        </div>
+        <div>
+          <label class="field" for="tone">Tone</label>
+          <select id="tone"><option>Professional</option><option>Casual</option><option>Hype</option></select>
+        </div>
+      </div>
+      <div class="stack">
+        <label class="field" for="server-name">Server name <span class="opt">(optional)</span></label>
+        <input type="text" id="server-name" maxlength="100" autocomplete="off">
+      </div>
+      <div class="stack" id="passcode-wrap" hidden>
+        <label class="field" for="passcode">Access code</label>
+        <input type="password" id="passcode" autocomplete="current-password">
+      </div>
+      <button class="btn full" id="generate">Generate announcement</button>
+      <div class="error" id="gen-error" role="alert"></div>
+    </section>
+
+    <section class="card" aria-labelledby="preview-title">
+      <h2 id="preview-title">Live preview</h2>
+      <div class="discord">
+        <div class="avatar" aria-hidden="true">AP</div>
+        <div class="msg">
+          <div class="msg-head"><span class="bot-name">AnnouncePilot</span><span class="app-badge">APP</span><span class="stamp">Today</span></div>
+          <div class="md" id="preview"><p class="placeholder">Your announcement will appear here.</p></div>
+          <textarea id="editor" hidden aria-label="Edit announcement"></textarea>
+        </div>
+      </div>
+      <div class="flags" id="flags" hidden>
+        <strong>Check before publishing</strong>
+        <ul id="flag-list"></ul>
+      </div>
+      <div class="bar">
+        <span class="status" id="status" aria-live="polite">No draft yet</span>
+        <span class="pcount" id="post-count">0 / 2,000</span>
+      </div>
+      <div class="bar">
+        <div class="actions">
+          <button class="btn secondary" id="edit" disabled>Edit</button>
+          <button class="btn secondary" id="copy" disabled>Copy</button>
+        </div>
+        <button class="btn" id="publish" disabled>Publish</button>
+      </div>
+    </section>
+  </div>
+</main>
+
+<dialog id="publish-dialog" aria-labelledby="dlg-title">
+  <form method="dialog" id="publish-form">
+    <h2 id="dlg-title">Ready to publish?</h2>
+    <label class="field" for="channel">Destination channel</label>
+    <select id="channel"></select>
+    <label class="check"><input type="checkbox" id="allow-pings"> <span>Allow @everyone / @here pings</span></label>
+    <p class="note">Posting requires explicit moderator approval.</p>
+    <div class="error" id="pub-error" role="alert"></div>
+    <div class="dialog-actions">
+      <button type="button" class="btn secondary" id="cancel">Cancel</button>
+      <button type="button" class="btn" id="confirm">Confirm publish</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const fmt = (n) => n.toLocaleString("en-US");
+  const state = { post: "", editing: false, passcodeRequired: false, channels: [] };
+
+  // ---------- Discord Markdown renderer (HTML is escaped first) ----------
+  function escapeHtml(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+
+  function inline(text) {
+    // text is already HTML-escaped. Protect inline code first.
+    const codes = [];
+    text = text.replace(/`([^`\n]+)`/g, (_, c) => { codes.push(c); return "\u0000" + (codes.length - 1) + "\u0000"; });
+    // Masked links [label](https://...)
+    text = text.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g,
+      (_, label, url) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`);
+    // Bare URLs (not already inside an href or link)
+    text = text.replace(/(^|[^"=>\w])(https?:\/\/[^\s<]+[^\s<.,:;!?)\]'"])/g,
+      (_, pre, url) => `${pre}<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`);
+    text = text.replace(/\*\*\*([^*\n]+?)\*\*\*/g, "<strong><em>$1</em></strong>");
+    text = text.replace(/\*\*([^*\n]+?)\*\*/g, "<strong>$1</strong>");
+    text = text.replace(/__([^_\n]+?)__/g, "<u>$1</u>");
+    text = text.replace(/(^|[^*\w])\*([^*\s][^*\n]*?)\*(?!\*)/g, "$1<em>$2</em>");
+    text = text.replace(/(^|[^_\w])_([^_\s][^_\n]*?)_(?![_\w])/g, "$1<em>$2</em>");
+    text = text.replace(/~~([^~\n]+?)~~/g, "<s>$1</s>");
+    text = text.replace(/\|\|([^|\n]+?)\|\|/g, '<span class="spoiler">$1</span>');
+    text = text.replace(/@(everyone|here)\b/g, '<span class="mention">@$1</span>');
+    return text.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[+i]}</code>`);
+  }
+
+  // Renders lists across consecutive lines; others line by line.
+  function renderLine(lines, i) {
+    const line = lines[i];
+    const bullet = /^\s*[-*] (.*)$/;
+    const numbered = /^\s*(\d+)\. (.*)$/;
+    if (bullet.test(line) || numbered.test(line)) {
+      const isNum = numbered.test(line);
+      const re = isNum ? numbered : bullet;
+      const items = [];
+      let j = i;
+      while (j < lines.length && re.test(lines[j])) {
+        const m = lines[j].match(re);
+        items.push(`<li>${inline(isNum ? m[2] : m[1])}</li>`);
+        j++;
+      }
+      const start = isNum ? ` start="${lines[i].match(numbered)[1]}"` : "";
+      const html = isNum ? `<ol${start}>${items.join("")}</ol>` : `<ul>${items.join("")}</ul>`;
+      lines._skip = j;
+      return html;
+    }
+    return renderSimple(line);
+  }
+
+  function renderSimple(line) {
+    let m;
+    if ((m = line.match(/^-# (.*)$/))) return `<small>${inline(m[1])}</small>`;
+    if ((m = line.match(/^(#{1,3}) (.*)$/))) { const n = m[1].length; return `<h${n}>${inline(m[2])}</h${n}>`; }
+    const b = line.match(/^\s*[-*] (.*)$/);
+    if (b) return `<ul><li>${inline(b[1])}</li></ul>`;
+    return `<p>${inline(line)}</p>`;
+  }
+
+  // Block-level renderer: code blocks, quotes, lists, headings, small text, paragraphs.
+  function render(src) {
+    const lines = escapeHtml(src.replace(/\r\n?/g, "\n")).split("\n");
+    const out = [];
+    let i = 0;
+    while (i < lines.length) {
+      const line = lines[i];
+      if (/^```/.test(line)) {
+        const body = [];
+        i++;
+        while (i < lines.length && !/^```/.test(lines[i])) body.push(lines[i++]);
+        i++;
+        out.push(`<pre><code>${body.join("\n")}</code></pre>`);
+        continue;
+      }
+      if (/^&gt;&gt;&gt; ?/.test(line)) {
+        const rest = [line.replace(/^&gt;&gt;&gt; ?/, ""), ...lines.slice(i + 1)];
+        out.push(`<blockquote>${rest.map(renderSimple).join("")}</blockquote>`);
+        break;
+      }
+      if (/^&gt; /.test(line) || line === "&gt;") {
+        const body = [];
+        while (i < lines.length && (/^&gt; /.test(lines[i]) || lines[i] === "&gt;")) body.push(lines[i++].replace(/^&gt; ?/, ""));
+        out.push(`<blockquote>${body.map(renderSimple).join("")}</blockquote>`);
+        continue;
+      }
+      lines._skip = undefined;
+      out.push(renderLine(lines, i));
+      i = lines._skip ?? i + 1;
+    }
+    return out.join("");
+  }
+
+  // ---------- UI ----------
+  const notes = $("notes"), preview = $("preview"), editor = $("editor");
+
+  function updateNotesCount() {
+    const n = notes.value.length;
+    $("notes-count").textContent = `${fmt(n)} / 4,000`;
+    $("notes-count").classList.toggle("over", n >= 4000);
+  }
+
+  function setStatus(text, kind = "") {
+    const el = $("status");
+    el.textContent = text;
+    el.className = "status" + (kind ? " " + kind : "");
+  }
+
+  function refreshPreview() {
+    if (state.post) preview.innerHTML = render(state.post);
+    else preview.innerHTML = '<p class="placeholder">Your announcement will appear here.</p>';
+    const n = state.post.length;
+    $("post-count").textContent = `${fmt(n)} / 2,000`;
+    $("post-count").classList.toggle("over", n > 2000);
+    $("post-count").title = n > 2000 ? "Longer than one Discord message: it will be sent as several messages." : "";
+    const has = state.post.trim().length > 0;
+    $("copy").disabled = !has;
+    $("publish").disabled = !has || state.editing;
+    $("edit").disabled = !has && !state.editing;
+  }
+
+  function showFlags(flags) {
+    const list = $("flag-list");
+    list.innerHTML = "";
+    for (const f of flags) { const li = document.createElement("li"); li.textContent = f; list.appendChild(li); }
+    $("flags").hidden = flags.length === 0;
+  }
+
+  function headers() {
+    const h = { "content-type": "application/json" };
+    if (state.passcodeRequired) h["x-app-passcode"] = $("passcode").value;
+    return h;
+  }
+
+  function rememberPasscode() {
+    try { sessionStorage.setItem("dp-passcode", $("passcode").value); } catch {}
+  }
+
+  async function loadChannels() {
+    try {
+      const res = await fetch("/api/channels");
+      const data = await res.json();
+      state.channels = data.channels || [];
+      state.passcodeRequired = !!data.passcodeRequired;
+      $("passcode-wrap").hidden = !state.passcodeRequired;
+      if (state.passcodeRequired) { try { $("passcode").value = sessionStorage.getItem("dp-passcode") || ""; } catch {} }
+      const sel = $("channel");
+      sel.innerHTML = "";
+      for (const c of state.channels) { const o = document.createElement("option"); o.value = c; o.textContent = "#" + c; sel.appendChild(o); }
+    } catch {
+      // Channels will be retried when the publish dialog opens.
+    }
+  }
+
+  notes.addEventListener("input", updateNotesCount);
+
+  $("generate").addEventListener("click", async () => {
+    $("gen-error").textContent = "";
+    if (!notes.value.trim()) { $("gen-error").textContent = "Please paste some notes first."; return; }
+    if (state.passcodeRequired && !$("passcode").value) { $("gen-error").textContent = "Enter the access code."; return; }
+    if (state.editing) toggleEdit();
+    const btn = $("generate");
+    btn.disabled = true; btn.textContent = "Generating…";
+    setStatus("Generating…");
+    try {
+      const res = await fetch("/api/generate", {
+        method: "POST", headers: headers(),
+        body: JSON.stringify({ notes: notes.value, postType: $("post-type").value, tone: $("tone").value, serverName: $("server-name").value }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Request failed (${res.status}).`);
+      rememberPasscode();
+      state.post = data.post || "";
+      showFlags(data.flags || []);
+      refreshPreview();
+      setStatus(data.flags && data.flags.length ? "Draft ready: review the flags" : "Draft ready");
+    } catch (err) {
+      $("gen-error").textContent = err.message;
+      setStatus("Generation failed", "bad");
+    } finally {
+      btn.disabled = false; btn.textContent = "Generate announcement";
+    }
+  });
+
+  function toggleEdit() {
+    state.editing = !state.editing;
+    if (state.editing) {
+      editor.value = state.post;
+      editor.hidden = false; preview.hidden = true;
+      $("edit").textContent = "Done";
+      editor.focus();
+      setStatus("Editing");
+    } else {
+      state.post = editor.value;
+      editor.hidden = true; preview.hidden = false;
+      $("edit").textContent = "Edit";
+      setStatus("Draft edited");
+    }
+    refreshPreview();
+  }
+  $("edit").addEventListener("click", toggleEdit);
+  editor.addEventListener("input", () => {
+    const n = editor.value.length;
+    $("post-count").textContent = `${fmt(n)} / 2,000`;
+    $("post-count").classList.toggle("over", n > 2000);
+  });
+
+  $("copy").addEventListener("click", async () => {
+    const text = state.editing ? editor.value : state.post;
+    try { await navigator.clipboard.writeText(text); setStatus("Copied to clipboard", "ok"); }
+    catch { setStatus("Copy failed: select the text manually", "bad"); }
+  });
+
+  preview.addEventListener("click", (e) => {
+    if (e.target.classList.contains("spoiler")) e.target.classList.toggle("open");
+  });
+
+  const dialog = $("publish-dialog");
+  $("publish").addEventListener("click", async () => {
+    $("pub-error").textContent = "";
+    $("allow-pings").checked = false;
+    if (!state.channels.length) await loadChannels();
+    $("confirm").disabled = state.channels.length === 0;
+    if (!state.channels.length) $("pub-error").textContent = "No Discord channels are configured on the server.";
+    dialog.showModal();
+  });
+  $("cancel").addEventListener("click", () => dialog.close());
+
+  $("confirm").addEventListener("click", async () => {
+    $("pub-error").textContent = "";
+    if (state.passcodeRequired && !$("passcode").value) { $("pub-error").textContent = "Enter the access code on the main page first."; return; }
+    const btn = $("confirm");
+    btn.disabled = true; btn.textContent = "Publishing…";
+    try {
+      const res = await fetch("/api/publish", {
+        method: "POST", headers: headers(),
+        body: JSON.stringify({ post: state.post, channel: $("channel").value, confirmed: true, allowPings: $("allow-pings").checked }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Publish failed (${res.status}).`);
+      dialog.close();
+      setStatus(`Published to #${$("channel").value}` + (data.messages > 1 ? ` (${data.messages} messages)` : ""), "ok");
+    } catch (err) {
+      $("pub-error").textContent = err.message;
+    } finally {
+      btn.disabled = false; btn.textContent = "Confirm publish";
+    }
+  });
+
+  updateNotesCount();
+  refreshPreview();
+  loadChannels();
+})();
+</script>
+</body>
+</html>
